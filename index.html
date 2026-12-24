@@ -157,6 +157,36 @@ h1{font-size:10.2vw;margin:14px 0}
 #questions details{border-bottom:1px solid #ced6df;padding:18px 0}
 #questions summary{cursor:pointer;font-weight:700}
 #questions p{max-width:760px}
+
+#gallery h2:before{content:"";display:inline-block;background:#dc2636;width:.18em;height:.86em;transform:skew(-16deg);margin-right:.35em}
+#filters button{transition:background .3s,color .3s,transform .3s}
+#filters button:hover{transform:translateY(-3px)}
+#filters button.selected{box-shadow:0 5px 16px #10243e30}
+.grid button{isolation:isolate;background:linear-gradient(130deg,#fff 12%,color-mix(in srgb,var(--team) 15%,white));box-shadow:0 5px 20px #10243e0c;transition:transform .36s,box-shadow .36s;animation:none}
+.grid button:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(120deg,transparent 0 12px,var(--team) 13px 15px);opacity:.09;clip-path:polygon(60% 0,100% 0,100% 55%)}
+.grid button:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 38%,#fff6 50%,transparent 62%);transform:translateX(-120%);pointer-events:none}
+.grid button.reveal{animation:kitIn .55s var(--delay) backwards}
+.grid button img{mix-blend-mode:multiply;transition:transform .55s cubic-bezier(.2,.8,.25,1)}
+.grid button span{background:#10243e;color:white;transition:.4s;bottom:10px;right:12px}
+.grid b{display:flex;align-items:center;text-align:left;background:white;color:#10243e;height:56px;padding:0 54px 0 16px;font-weight:700;font-size:clamp(13px,1.25vw,18px)}
+.grid b:before{content:"";width:5px;height:18px;background:var(--team);transform:skew(-14deg);margin-right:10px;flex:none}
+.grid button:active{scale:.97}
+@media(hover:hover){
+.grid button:hover{transform:perspective(900px) translateY(-6px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));box-shadow:0 18px 36px color-mix(in srgb,var(--team) 20%,transparent)}
+.grid button:hover img{transform:scale(1.04) rotate(-2deg)}
+.grid button:hover:after{animation:shine .85s}
+.grid button:hover span{background:var(--team);transform:rotate(180deg)}
+}
+@keyframes shine{to{transform:translateX(120%)}}
+@keyframes kitIn{from{opacity:0;transform:translateY(28px) scale(.94)}}
+dialog[open]{animation:kitIn .25s}
+dialog img{touch-action:pan-y}
+@media(max-width:650px){
+.grid b{height:48px;font-size:11px;padding:0 36px 0 8px}
+.grid b:before{width:3px;margin-right:6px}
+.grid button span{bottom:11px;right:6px;width:26px;line-height:26px}
+}
+@media(prefers-reduced-motion:reduce){#gallery *,dialog[open],.grid button:hover:after{animation:none!important;transition:none!important;transform:none!important}}
 </style>
 </head>
 <body id="home">
@@ -245,6 +275,37 @@ const nav = document.querySelector("nav");
 let visiblePhotos = [];
 let current = 0;
 
+const colors = ["#ce1425","#ac8420","#992348","#15814b","#318ec6","#dc202f","#0055c8","#a57b23","#008272"];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const reveal = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("reveal");
+        reveal.unobserve(entry.target);
+    }
+});
+gallery.querySelectorAll("button").forEach(button => {
+    const id = Number(button.dataset.photo);
+    button.style.setProperty("--team",colors[id]);
+    const caption = document.createElement("b");
+    caption.textContent = names[id];
+    button.append(caption);
+    button.onpointermove = event => {
+        if (event.pointerType !== "mouse" || reduced.matches) return;
+        const bounds = button.getBoundingClientRect();
+        button.style.setProperty("--rx",(0.5 - (event.clientY - bounds.top) / bounds.height) * 9 + "deg");
+        button.style.setProperty("--ry",((event.clientX - bounds.left) / bounds.width - 0.5) * 9 + "deg");
+    };
+});
+let startX;
+viewer.querySelector("img").onpointerdown = event => {
+    startX = event.clientX;
+    event.target.setPointerCapture(event.pointerId);
+};
+viewer.querySelector("img").onpointerup = event => {
+    const distance = event.clientX - startX;
+    if (Math.abs(distance) > 45) showPhoto(current - Math.sign(distance));
+};
 function filterPhotos(category) {
     filters.forEach((button,index) => {
         button.classList.toggle("selected",index === category);
@@ -254,7 +315,11 @@ function filterPhotos(category) {
     gallery.querySelectorAll("button").forEach(button => {
         const id = Number(button.dataset.photo);
         button.hidden = category !== 0 && Math.floor(id / 3) + 1 !== category;
+        reveal.unobserve(button);
+        button.classList.remove("reveal");
         if (button.hidden) return;
+        button.style.setProperty("--delay",(visiblePhotos.length % 3) * 75 + "ms");
+        reveal.observe(button);
         photos[id] = button.querySelector("img").src;
         const index = visiblePhotos.length;
         visiblePhotos.push(id);
@@ -267,6 +332,9 @@ function filterPhotos(category) {
 function showPhoto(index) {
     current = (index + visiblePhotos.length) % visiblePhotos.length;
     const id = visiblePhotos[current];
+    if (!reduced.matches) viewer.querySelector("img").animate([
+        {opacity:0.4,transform:"scale(.96)"},{opacity:1,transform:"scale(1)"}
+    ],{duration:280});
     viewer.querySelector("img").src = photos[id];
     viewer.querySelector("img").alt = names[id];
     viewer.querySelector("strong").textContent = names[id];
